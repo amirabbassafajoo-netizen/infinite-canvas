@@ -1,4 +1,3 @@
-
 name: Build Infinite Canvas APK
 
 on:
@@ -38,18 +37,39 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Extract project ZIP
+      - name: Locate Android project
         run: |
-          unzip -q InfiniteCanvas-GitHub-Build.zip -d extracted
+          echo "Repository layout:"
+          find . -maxdepth 3 -not -path "./.git/*" | sort | head -50
+          if [ -f settings.gradle.kts ]; then
+            DIR=.
+          elif [ -f InfiniteCanvas/settings.gradle.kts ]; then
+            DIR=InfiniteCanvas
+          else
+            mkdir -p extracted
+            find . -maxdepth 3 -name "*.zip" -not -path "./extracted/*" -not -path "./.git/*" | while read -r z; do
+              unzip -q -o "$z" -d extracted
+            done
+            find extracted -name "*.zip" | while read -r z; do
+              unzip -q -o "$z" -d extracted
+            done
+            S=$(find extracted -name settings.gradle.kts | head -1)
+            if [ -z "$S" ]; then
+              echo "ERROR: no settings.gradle.kts found anywhere in the repository or its zip files."
+              exit 1
+            fi
+            DIR=$(dirname "$S")
+          fi
+          echo "Android project directory: $DIR"
+          echo "PROJECT_DIR=$DIR" >> "$GITHUB_ENV"
 
       - name: Build APK
         run: |
-          gradle --no-daemon -p extracted/InfiniteCanvas :app:assembleDebug
+          gradle --no-daemon -p "$PROJECT_DIR" :app:assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: InfiniteCanvas-APK
-          path: extracted/InfiniteCanvas/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 14
-          
